@@ -1,0 +1,839 @@
+syntax = "proto3";
+
+import "shared.proto";
+import "nanopb.proto";
+
+/* DALI **********************************************************************/
+// read, write, disable, power control, gears
+
+enum DaliPktType {
+    DALI_LEN_16 = 0;
+    DALI_LEN_24 = 1;
+    DALI_LEN_25 = 2;
+    DALI_LEN_20 = 3;
+    DALI_LEN_32 = 4;
+    DALI_NO_FF = 5;
+    DALI_LEN_INVALID = 6;
+    DALI_FRAME_INVALID = 7;
+}
+
+enum DaliPrio {
+    DALI_PRIO_2 = 0;
+    DALI_PRIO_3 = 1;
+    DALI_PRIO_4 = 2;
+    DALI_PRIO_5 = 3;
+}
+
+enum DaliAnswerType {
+    DALI_ANSWER_NO = 0;
+    DALI_ANSWER_VALID = 1;
+    DALI_ANSWER_INVALID = 2;
+}
+
+enum DaliPktOrigin {
+    DALI_ORIGIN_EXT = 0; // DALI bus (e.g. sensors)
+    DALI_ORIGIN_USR = 1; // cmd endpoint / internal processes
+    DALI_ORIGIN_COMM = 2; // comm endpoint
+}
+
+enum DaliDeviceType {
+    DALI_FLUORESCENT_LAMP = 0;
+    DALI_EMERGENCY_LIGHTING = 1;
+    DALI_DISCHARGE_LAMP = 2;
+    DALI_LOW_VOLTAGE_HALOGEN_LAMP = 3;
+    DALI_INCANDESCENT_LAMP = 4;
+    DALI_DC_VOLTAGE = 5;
+    DALI_LED_MODULE = 6;
+    DALI_SWITCHING_FUNCTION = 7;
+    DALI_COLOUR_CONTROL = 8;
+
+    DALI_CONTROL_GEAR = 9;
+    DALI_CONTROL_GEAR_GROUP = 10;
+    DALI_CONTROL_GEAR_BROADCAST_UNADDRESSED = 11;
+    DALI_CONTROL_GEAR_BROADCAST = 12;
+    DALI_CONTROL_DEVICE = 13;
+
+    DALI_MULTIPLE_DEVICE_TYPES = 0xFF;
+}
+
+enum DaliInstType {
+    DALI_INST_TYPE_NONE = 0;
+    DALI_GP_INPUT = 1;
+    DALI_PUSH_BUTTON = 2;
+    DALI_ABS_INPUT_DEVICE = 3;
+    DALI_OCC_SENSOR = 4;
+    DALI_LIGHT_SENSOR = 5;
+}
+
+enum DaliProcessStatus {
+    DALI_DISCOVERY_NOT_STARTED = 0;
+    DALI_DISCOVERY_RUNNING = 1;
+    DALI_DISCOVERY_FINISHED = 2;
+    DALI_DISCOVERY_CANCELED = 3;
+    DALI_DISCOVERY_FAILED = 4;
+    DALI_SET_ADDRESS_FINISHED = 5;
+    DALI_SET_ADDRESS_FAILED = 6;
+}
+
+enum DiscoveryAddressOption {
+    DALI_ADDRESS_NONE = 0;
+    DALI_ADDRESS_UNADDRESSED = 1;
+    DALI_ADDRESS_ALL = 2;
+}
+
+enum OccSensorEventFilter {
+    OCC_FILTER_DONT_CHANGE = 0;
+    OCC_FILTER_OCCUPANCY = 1;
+    OCC_FILTER_MOVEMENT = 2;
+    OCC_FILTER_OCCUPANCY_AND_MOVEMENT = 3;
+    OCC_FILTER_REPEAT_OCCUPANCY = 4;
+}
+
+enum PushButtonEventFilter {
+    PUSH_BUTTON_DONT_CHANGE = 0;
+}
+
+message ColourXy {
+    float x_coordinate = 1; // [0.0..1.0]
+    float y_coordinate = 2; // [0.0..1.0]
+}
+
+message ColourTc {
+    uint32 temperature_k = 1;   // [1000..20000K]
+}
+
+message ColourPrimaryN {
+
+}
+
+message ColourRgbwaf {
+    float red_level = 1;    // [0..100%]
+    float green_level = 2;  // [0..100%]
+    float blue_level = 3;   // [0..100%]
+    float white_level = 4;  // [0..100%]
+    float amber_level = 5;  // [0..100%]
+    float free_level = 6;   // [0..100%]
+}
+
+message ColourControlReq {
+    FloatSetting power_level = 1; // [0..100%]
+
+    oneof colour {
+        ColourXy xy = 10;
+        ColourTc tc = 11;
+        ColourPrimaryN primary_n= 12; // Not implemented
+        ColourRgbwaf rgbwaf= 13;
+    }
+}
+
+message ColourControlResp {
+    float power_level = 1;
+
+    oneof colour {
+        ColourXy xy = 10;
+        ColourTc tc = 11;
+        ColourPrimaryN primary_n= 12;
+        ColourRgbwaf rgbwaf= 13;
+    }
+}
+
+
+message BusUnitInfo {
+    string gtin = 1 [(nanopb).max_length = 13];
+    string hw_version = 2 [(nanopb).max_length = 7];
+    string id_number = 3 [(nanopb).max_length = 20];
+    string fw_version = 4 [(nanopb).max_length = 7];
+    string version_101 = 5 [(nanopb).max_length = 3];
+    string version_102 = 6 [(nanopb).max_length = 3];
+    string version_103 = 7 [(nanopb).max_length = 3];
+    string control_device_units = 8 [(nanopb).max_length = 3];
+    string control_gear_units = 9 [(nanopb).max_length = 3];
+    string unit_index = 10 [(nanopb).max_length = 3];
+}
+
+// PATCH coap://<ip>:<port>/dali/<net [1..4]>/cfg
+message DaliCfgReq {
+    BooleanSetting enabled = 1;
+    BooleanSetting bus_power = 2;
+    String64Setting name = 3;
+
+    BooleanSetting override_enabled = 4;
+    BooleanSetting override_cancelable = 5;
+
+    BooleanSetting configured = 6;
+    BooleanSetting local_setup_enabled = 7;
+    TestStatus test_status = 8;
+}
+
+// response to GET coap://<ip>:<port>/dali/<net [1..4]>/cfg
+// response to PATCH coap://<ip>:<port>/dali/<net [1..4]>/cfg
+message DaliCfgResp {
+    // cfg
+    bool enabled = 1;
+    bool bus_power = 2;
+    string name = 3 [(nanopb).max_length = 64];
+
+    bool override_enabled = 4;
+    bool override_cancelable = 5;
+
+    bool configured = 6;
+    bool local_setup_enabled = 7;
+    TestStatus test_status = 8;
+}
+
+// response to GET coap://<ip>:<port>/dali/<net [1..4]>
+message DaliResp {
+    // general
+    bool bus_power = 1;
+}
+
+// PUT coap://<ip>:<port>/dali/<net [1..4]>/comm
+message DaliTxReq {
+    DaliPktType type = 1;
+    DaliPrio prio = 2;
+
+    // Although packets are encoded as uint32 values, only the least significant bits required
+    // by the selected DaliPktType are used, e.g. 16 bits for DALI_LEN_16 or 24 bits for DALI_LEN_24.
+    repeated uint32 pkts = 3 [(nanopb).max_count = 16];
+}
+
+message DaliRxResp {
+    message DaliRxPkt {
+        uint32 pkt = 1;
+        DaliAnswerType answer_type = 2;
+        uint32 answer = 3;
+        uint32 settling_time = 4;
+    }
+
+    enum DaliRxEvent {
+        DALI_RX_EVENT_PWR_GONE = 0;
+        DALI_RX_EVENT_PWR_FAIL = 1;
+        DALI_RX_EVENT_PWR_GOOD = 2;
+        DALI_RX_EVENT_FRAME_ERR = 3;
+        DALI_RX_EVENT_UNSUPPORTED_FRAME_LEN = 4;
+    }
+
+    uint32 timestamp = 1;
+    oneof content {
+        DaliRxPkt pkt = 10;
+        DaliRxEvent event = 11;
+    }
+}
+
+// response to GET coap://<ip>:<port>/dali/<net [1..4]>/comm
+message DaliRxRespSeq {
+    repeated DaliRxResp resps = 1 [(nanopb).max_count = 16];
+    DaliPktOrigin pkt_origin = 2;
+    DaliPktType pkt_type = 3;
+}
+
+/*
+    For control gear requests:
+        - payload = req_gear
+        - "type" defines address type:
+            DALI_CONTROL_GEAR:
+                addr = gear short address [0..63]
+                The addressed control gear must have been discovered before.
+            DALI_FLUORESCENT_LAMP .. DALI_COLOUR_CONTROL:
+                Treated as DALI_CONTROL_GEAR.
+                addr = gear short address [0..63]
+                The addressed control gear must have been discovered before.
+            DALI_CONTROL_GEAR_GROUP:
+                addr = gear group [0..15]
+            DALI_CONTROL_GEAR_BROADCAST:
+                Broadcast to all addressed control gears, "addr" is ignored.
+            DALI_CONTROL_GEAR_BROADCAST_UNADDRESSED:
+                Not allowed for DALI command requests.
+
+    For control device requests:
+        - payload = req_cdev
+        - "type" is ignored and does not need to be set.
+          Control device requests always address individual control devices; groups and broadcast are not supported.
+        - addr = control device short address [0..63]
+          The addressed control device must have been discovered before.
+
+    Commands that ignore "type" and "addr" explicitly say so in their command description.
+
+    CoAP error codes:
+        4.00 Bad Request
+            The request payload is syntactically invalid or inconsistent.
+        4.03 Forbidden
+            The DALI channel is not enabled, not configured or the DALI bus has no power.
+        4.22 Unprocessable Entity
+            The request payload is syntactically valid, but semantically invalid for the requested operation:
+                - The address is outside the valid range
+                - The addressed individual control gear/device is not discovered
+                - The selected address type is not allowed for the command
+                - A numeric parameter is outside the allowed range
+        4.29 Too Many Requests
+            The request cannot be queued or stored right now.
+        5.01 Not Implemented
+            The request is valid, but the requested command or feature is not implemented.
+        5.02 Bad Gateway
+            A DALI response was received but was invalid or unusable for the requested command.
+        5.03 Service Unavailable
+            Another DALI process is currently active, e.g. discovery or address assignment.
+        5.04 Gateway Timeout
+            No complete DALI response sequence was received in time.
+*/
+// PATCH coap://<ip>:<port>/dali/<net [1..4]>/cmd
+message DaliCmd {
+    message ReqGear{
+        enum GearCmd {
+            /*  Start control gear discovery
+
+                Requires "param.addr_option":
+                    - DALI_ADDRESS_NONE:
+                        scan existing short addresses only.
+                    - DALI_ADDRESS_UNADDRESSED:
+                        scan existing addresses and address unaddressed devices.
+                    - DALI_ADDRESS_ALL:
+                        re-address all devices.
+
+                "type" and "addr" are ignored.
+
+                Discovery progress/result is reported via GET/observe /dali/<net>/gear.
+            */
+            DISCOVER = 0;
+
+            /*  Request cancellation of the currently active discovery
+
+                "type", "addr" and oneof "param" are ignored.
+            */
+            CANCEL_DISCOVER = 1;
+
+            /*  Change the short address of one discovered control gear
+
+                Requires "param.addr":
+                    - new short address [0..63]
+                    - unaddress [0xFF]
+
+                For individual gear only:
+                    - addr = short address [0..63]
+            */
+            SET_SHORT_ADDRESS = 2;
+
+            /*  Send DAPC command
+
+                Requires "param.value":
+                    - power level [0..100%]
+            */
+            SEND_DAPC = 3;
+
+            /*  Send go to scene command
+
+                Requires "param.scene":
+                    - scene [0..15]
+            */
+            SEND_GO_TO_SCENE = 4;
+
+            /*  Send DALI command
+
+                oneof "param" is ignored.
+            */
+            SEND_OFF = 5;
+            SEND_UP = 6;
+            SEND_DOWN = 7;
+            SEND_STEP_UP = 8;
+            SEND_STEP_DOWN = 9;
+            SEND_RECALL_MAX_LEVEL = 10;
+            SEND_RECALL_MIN_LEVEL = 11;
+            SEND_STEP_DOWN_AND_OFF = 12;
+            SEND_ON_AND_STEP_UP = 13;
+            SEND_GO_TO_LAST_ACTIVE_LEVEL = 14;
+            SEND_IDENTIFY_DEVICE = 15;
+            SEND_CONTINUOUS_UP = 16;
+            SEND_CONTINUOUS_DOWN = 17;
+            SEND_RESET = 18;
+
+            // Not implemented
+            GET_BUS_UNIT_INFO = 19;
+
+            /*  Set configuration (saved locally in device)
+
+                Requires "param.cfg":
+                    - groups = bitmask consisting of 16 groups
+
+                For individual gear only:
+                    - addr = short address [0..63]
+
+                Separate response with "resp_gear.cfg".
+            */
+            SET_CONFIG = 20; // formerly WRITE_CONFIG
+
+            /*  Get configuration (saved locally in device)
+
+                oneof "param" is ignored.
+
+                For individual gear only:
+                    - addr = short address [0..63]
+
+                Immediate response with "resp_gear.cfg".
+            */
+            GET_CONFIG = 21; // formerly READ_CONFIG
+
+            // Not implemented
+            SET_OVERRIDE = 22;
+
+            /*  Get power level
+
+                oneof "param" is ignored.
+
+                For individual gear only:
+                    - addr = short address [0..63]
+
+                Separate response with "resp_gear.value".
+            */
+            GET_POWER_LEVEL = 23;
+
+            // Not implemented
+            GET_ON_TIME_S = 24;
+            SET_ON_TIME_S = 25;
+
+            /*  Turn continuous identify on
+
+                oneof "param" is ignored.
+            */
+            IDENTIFY_ON = 26;
+
+            /*  Turn continuous identify off
+
+                "type", "addr" and oneof "param" are ignored.
+            */
+            IDENTIFY_OFF = 27;
+
+            /*  Set Colour Control
+
+                Requires "param.colour_control":
+                    - power_level [0..100%]
+                    - oneof "colour"
+
+            */
+            SET_COLOUR_CONTROL = 28;
+
+            /*  Get Colour Control
+
+                oneof "param" is ignored.
+
+                For individual gear only:
+                    - addr = short address [0..63]
+
+                Separate response with "resp_gear.colour_control".
+            */
+            GET_COLOUR_CONTROL = 29;
+
+            /*  Set external configuration (saved in control gear)
+
+                Requires "param.ext_cfg":
+                    - min_level [0..100%]
+                    - max_level [0..100%]
+                    - power_on_level [0..100%]
+                    - system_failure_level [0..100%]
+
+                For individual gear only:
+                    - addr = short address [0..63]
+            */
+            SET_EXT_CONFIG = 30;
+
+            /*  Get external configuration (saved in control gear)
+
+                oneof "param" is ignored.
+
+                For individual gear only:
+                    - addr = short address [0..63]
+
+                Separate response with "resp_gear.ext_cfg".
+            */
+            GET_EXT_CONFIG = 31;
+
+            /*  Get detailed control gear status
+
+                oneof "param" is ignored.
+
+                For individual gear only:
+                    - addr = short address [0..63]
+
+                Separate response with "resp_gear.status".
+            */
+            GET_STATUS = 32;
+
+            /*  Set control gears as members of a group
+
+                Requires "param.group_members":
+                    - bitmask defining all control gears that shall be members of this group
+
+                For group address only:
+                    - addr = group address [0..15]
+            */
+            SET_GROUP_MEMBERS = 33;
+
+            /*  Get all control gears that are members of a group
+
+                For group address only:
+                    - addr = group address [0..15]
+
+                Immediate response with "resp_gear.group_members".
+            */
+            GET_GROUP_MEMBERS = 34;
+        }
+
+        GearCmd cmd = 1;
+
+        oneof param {
+            int32 addr = 10; // SET_SHORT_ADDRESS
+            double value = 11;  // SEND_DAPC [0..100%] / SET OVERRIDE
+            int32 scene = 12;   // SEND_GO_TO_SCENE
+            DaliGearCfgReq cfg = 13; // SET_CONFIG
+            DiscoveryAddressOption addr_option = 14; // DISCOVER
+            ColourControlReq colour_control = 15; // SET_COLOUR_CONTROL
+            DaliGearExtCfgReq ext_cfg = 16; // SET_EXT_CONFIG
+            uint64 group_members = 17; // SET_GROUP_MEMBERS: bitmask, bit N = short address N
+        }
+    }
+
+    message RespGear {
+        oneof payload {
+            BusUnitInfo bus_unit_info = 1; // GET_BUS_UNIT_INFO
+            DaliGearCfgResp cfg = 2; // GET_CONFIG / SET_CONFIG
+            double value = 3; // GET_POWER_LEVEL / GET_ON_TIME_S
+            ColourControlResp colour_control = 4; // GET_COLOUR_CONTROL
+            DaliGearExtCfgResp ext_cfg = 5; // GET_EXT_CONFIG
+            /*
+                Gear Status Bitmask:
+
+                Bit 0      control gear failure
+                Bit 1      lamp failure
+                Bit 2      lamp on
+                Bit 3      limit error
+                Bit 4      fade running
+                Bit 5      reset state
+                Bit 6      short address
+                Bit 7      power cycle seen
+
+                Bit 8      connection error
+            */
+            int32 status = 6; // GET_STATUS
+            uint64 group_members = 7; // GET_GROUP_MEMBERS: bitmask, bit N = short address N
+        }
+    }
+
+    message ReqCdev{
+        enum CdevCmd {
+            /*  Start control device discovery
+
+                Requires "param.addr_option":
+                    - DALI_ADDRESS_NONE:
+                        scan existing short addresses only.
+                    - DALI_ADDRESS_UNADDRESSED:
+                        scan existing addresses and address unaddressed devices.
+                    - DALI_ADDRESS_ALL:
+                        re-address all devices.
+
+                "type" and "addr" are ignored.
+
+                Discovery progress/result is reported via GET/observe /dali/<net>/cdev.
+            */
+            DISCOVER = 0;
+
+            /*  Requests cancellation of the currently active discovery
+
+                "type", "addr" and oneof "param" are ignored.
+            */
+            CANCEL_DISCOVER = 1;
+
+            /*  Changes the short address of one discovered control device
+
+                Requires "param.addr":
+                    - new short address [0..63]
+                    - unaddress [0xFF]
+            */
+            SET_SHORT_ADDRESS = 2;
+
+            /*  Send DALI identify command
+
+                oneof "param" is ignored.
+            */
+            SEND_IDENTIFY_DEVICE = 3;
+
+            // Not implemented
+            SEND_RESET = 4;
+            SEND_RESET_POWER_CYCLE_SEEN = 5;
+            SEND_START_QUIESCENT_MODE = 6;
+            SEND_STOP_QUIESCENT_MODE = 7;
+
+            // Not implemented
+            GET_BUS_UNIT_INFO = 8;
+            SET_OVERRIDE = 9;
+            GET_SENSOR_VAL = 10;
+
+            /*  Turn continuous identify on
+
+                oneof "param" is ignored.
+            */
+            IDENTIFY_ON = 11;
+
+            /*  Turn continuous identify off
+
+                "addr" and oneof "param" are ignored.
+            */
+            IDENTIFY_OFF = 12;
+
+            // Not implemented
+            SET_EXT_CONFIG = 13;
+            GET_EXT_CONFIG = 14;
+
+            // Not implemented
+            SET_INST_CONFIG = 15;
+            GET_INST_CONFIG = 16;
+        }
+
+        CdevCmd cmd = 1;
+
+        oneof param {
+            int32 addr = 10; // SET_SHORT_ADDRESS
+            double value = 11;
+            int32 scene = 12;
+            DiscoveryAddressOption addr_option = 13; // DISCOVER
+            DaliCdevExtCfgReq ext_cfg = 14; // SET_EXT_CONFIG
+            DaliCdevInstCfgReq inst_cfg = 15; // SET_INST_CONFIG
+            uint32 inst_nr = 16; // GET_INST_CONFIG
+        }
+    }
+
+    message RespCdev {
+        oneof payload {
+            BusUnitInfo bus_unit_info = 1;
+            double sensor_val = 2;
+            DaliCdevExtCfgResp ext_cfg = 3; // GET_EXT_CONFIG
+            DaliCdevInstCfgResp inst_cfg = 4; // GET_INST_CONFIG
+        }
+    }
+
+    enum MsgType {
+        TYPE_REQ_GEAR = 0; // ReqGear
+        TYPE_RESP_GEAR =1; // RespGear
+
+        TYPE_REQ_CDEV = 2; // ReqCdev
+        TYPE_RESP_CDEV = 3; // RespCdev
+    }
+
+    DaliDeviceType type = 1;
+    uint32 addr = 2;
+
+    /*  Deprecated.
+
+        The active oneof payload identifies the command/response type:
+            req_gear  -> gear request
+            resp_gear -> gear response
+            req_cdev  -> cdev request
+            resp_cdev -> cdev response
+    */
+    MsgType msg_type = 3 [deprecated = true];
+    oneof payload {
+        ReqGear req_gear = 10;
+        RespGear resp_gear = 11;
+        ReqCdev req_cdev = 12;
+        RespCdev resp_cdev = 13;
+    }
+
+}
+
+// SET_DEFAULT is not supported and will be treated as DONT_CHANGE.
+message DaliGearExtCfgReq {
+    FloatSetting min_level = 1;             // [0..100%]
+    FloatSetting max_level = 2;             // [0..100%]
+    FloatSetting power_on_level = 3;        // [0..100%]
+    FloatSetting system_failure_level = 4;  // [0..100%]
+}
+
+message DaliGearExtCfgResp {
+    float min_level = 1;
+    float max_level = 2;
+    float power_on_level = 3;
+    float system_failure_level = 4;
+}
+
+message PushButtonCfgReq {
+    PushButtonEventFilter event_filter = 1;
+}
+
+message PushButtonCfgResp {
+    PushButtonEventFilter event_filter = 1;
+}
+
+// SET_DEFAULT is not supported and will be treated as DONT_CHANGE.
+message AbsInputDeviceCfgReq {
+    BooleanSetting event_filter = 1; // always set default value: True (enable position event)
+}
+
+message AbsInputDeviceCfgResp {
+    bool event_filter = 1;
+}
+
+// SET_DEFAULT is not supported and will be treated as DONT_CHANGE.
+message OccSensorCfgReq {
+    OccSensorEventFilter event_filter = 1;
+    Uint32Setting hold_timer = 2;           // [1..2540s]
+    Uint32Setting report_timer = 3;         // [1..255s]
+    Uint32Setting deadtime_timer = 4;       // [0..12750ms]
+}
+
+message OccSensorCfgResp {
+    OccSensorEventFilter event_filter = 1;
+    uint32 hold_timer = 2;                  // [s]
+    uint32 report_timer = 3;                // [s]
+    uint32 deadtime_timer = 4;              // [ms]
+}
+
+// SET_DEFAULT is not supported and will be treated as DONT_CHANGE.
+message LightSensorCfgReq {
+    BooleanSetting event_filter = 1;       // always set default value: True (enable illuminance level event)
+    Uint32Setting report_timer = 2;     // [1..255s]
+    Uint32Setting deadtime_timer = 3;   // [0..12750ms]
+    Uint32Setting hysteresis = 4;       // [0..25%]
+    Uint32Setting hysteresis_min = 5;   // [0..255]
+}
+
+message LightSensorCfgResp {
+    bool event_filter = 1;
+    uint32 report_timer = 2;    // [s]
+    uint32 deadtime_timer = 3;  // [ms]
+    uint32 hysteresis = 4;      // [%]
+    uint32 hysteresis_min = 5;
+}
+
+// SET_DEFAULT is not supported and will be treated as DONT_CHANGE.
+message GpInputCfgReq {
+    Uint32Setting event_filter = 1; // set default value (if not manufacturer specific): 0xFFFFFF (enable all events)
+}
+
+message GpInputCfgResp {
+    uint32 event_filter = 1;
+}
+
+// SET_DEFAULT is not supported and will be treated as DONT_CHANGE.
+message DaliCdevInstCfgReq {
+    uint32 inst_nr = 1;
+    BooleanSetting event_enabled = 2;
+    Uint32Setting event_priority = 3;
+
+    oneof type_cfg {
+        PushButtonCfgReq push_button_cfg = 10;
+        AbsInputDeviceCfgReq abs_input_device_cfg = 11;
+        OccSensorCfgReq occ_sensor_cfg = 12;
+        LightSensorCfgReq light_sensor_cfg = 13;
+        GpInputCfgReq gp_input_cfg = 14;
+    }
+}
+
+message DaliCdevInstCfgResp {
+    DaliInstType type = 1;
+    bool event_enabled = 2;
+    uint32 event_priority = 3;
+    uint32 resolution = 4;
+
+    oneof type_cfg {
+        PushButtonCfgResp push_button_cfg = 10;
+        AbsInputDeviceCfgResp abs_input_device_cfg = 11;
+        OccSensorCfgResp occ_sensor_cfg = 12;
+        LightSensorCfgResp light_sensor_cfg = 13;
+        GpInputCfgResp gp_input_cfg = 14;
+    }
+}
+
+// SET_DEFAULT is not supported and will be treated as DONT_CHANGE.
+message DaliCdevExtCfgReq {
+    Uint32Setting operating_mode = 1;
+}
+
+message DaliCdevExtCfgResp {
+    repeated DaliInstType inst_types = 1 [(nanopb).max_count = 32];
+    uint32 operating_mode = 2;
+}
+
+message DaliGearCfgReq{
+    // cfg
+    Uint32Setting groups = 1;
+}
+
+/*
+    Device Type Bitmask:
+
+    Bit 0      fluorescent lamp
+    Bit 1      emergency lighting
+    Bit 2      discharge lamp
+    Bit 3      low voltage halogen lamp
+    Bit 4      incandescent lamp
+    Bit 5      dc voltage
+    Bit 6      led module
+    Bit 7      switching function
+    Bit 8      colour control
+
+    Bit 9      xy coordinate capable (colour control)
+    Bit 10     colour temperature capable (colour control)
+    Bit 11-13  number of rgbwaf channels (colour control)
+    Bit 14     primary n capable (colour control)
+*/
+message DaliGearCfgResp {
+    // info
+    DaliDeviceType device_type = 1;
+    uint32 device_type_bitmask=3;
+
+    // cfg
+    uint32 groups = 2;
+}
+
+/*
+    status: general status of the DALI channel (gear discovery, gear addressing)
+    disc_progress: discovery progress [%] if gear discovery is active
+
+    Bitmask fields (short_addresses, address_conflict, error, overridden, identify_active, lamp_on):
+        Each field is a 64-bit bitmask representing all possible control gears (max. 64).
+        A set bit at position N indicates that the condition applies to the control gear
+        with short address N.
+
+    short_addresses:  control gear with this short address has been discovered
+    address_conflict: at least two control gears have this short address
+    error:            an error was detected for this control gear (control gear failure, lamp failure or
+                        connection error, see RespGear.status)
+    overridden:       not implemented
+    identify_active:  control gear with this short address is currently in identify mode
+    lamp_on:          power level of this control gear is greater than zero
+*/
+// GET coap://<ip>:<port>/dali/<net [1..4]>/gear
+message DaliGearResp {
+    DaliProcessStatus status = 1;
+    uint32 disc_progress = 2;
+
+    uint64 short_addresses = 3;
+    uint64 address_conflict = 4;
+    uint64 error = 5;
+    uint64 overridden = 6; // Not implemented
+    uint64 identify_active = 7;
+    uint64 lamp_on = 8;
+}
+
+/*
+    status: general status of the DALI channel (cdev discovery, cdev addressing)
+    disc_progress: discovery progress [%] if cdev discovery is active
+
+    Bitmask fields (short_addresses, address_conflict, error, identify_active):
+        Each field is a 64-bit bitmask representing all possible control devices (max. 64).
+        A set bit at position N indicates that the condition applies to the control device
+        with short address N.
+
+    short_addresses:  control device with this short address has been discovered
+    address_conflict: at least two control devices have this short address
+    error:            not implemented
+    identify_active:  gear with this short address is currently in identify mode
+*/
+// GET coap://<ip>:<port>/dali/<net [1..4]>/cdev
+message DaliCdevResp {
+    DaliProcessStatus status = 1;
+    uint32 disc_progress = 2;
+
+    uint64 short_addresses = 3;
+    uint64 address_conflict = 4;
+    uint64 error = 5; // Not implemented
+    uint64 identify_active = 6;
+}

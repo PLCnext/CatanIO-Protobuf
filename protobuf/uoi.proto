@@ -1,0 +1,169 @@
+syntax = "proto3";
+
+import "shared.proto";
+import "nanopb.proto";
+
+/* universal outputs *********************************************************/
+// Channel types in the comments: AO analog output, DO digital output, DI digital input, CNT counter,
+// AV analog and DV digital virtual point (uv).
+
+enum UoiType {
+    UOI_TYPE_DONT_CHANGE = 0;
+    UOI_TYPE_DEFAULT = 1;    // same as UOI_TYPE_DI on doi and uoi channels, UOI_TYPE_DO on uv points
+    UOI_TYPE_DO = 2;         // DO / DV
+    UOI_TYPE_DI = 3;         // DI
+    UOI_TYPE_COUNTER = 4;    // CNT
+    UOI_TYPE_AO_VOLTAGE = 5; // AO / AV
+}
+
+// write config request
+// PATCH coap://<ip>:<port>/doi/<channel>/cfg
+// PATCH coap://<ip>:<port>/uoi/<channel>/cfg
+// PATCH coap://<ip>:<port>/uv/<channel>/cfg
+message UoiCfgReq{
+    // general
+    BooleanSetting enabled = 1;
+    UoiType type = 2;
+    String64Setting name = 3;
+    BooleanSetting override_enabled = 4;
+    BooleanSetting override_cancelable = 5;
+
+    // default value
+    BooleanSetting digital_default_val = 6;        // DO / DV
+    FloatSetting analog_default_val = 7;           // AO / AV
+    BooleanSetting use_default_val_on_start = 8;   // AO / DO / AV / DV
+    BooleanSetting use_default_val_on_failure = 9; // AO / DO / AV / DV
+
+    // signal
+    BooleanSetting inverted = 10;                  // DO / DI / CNT
+    LineSetting two_point_calibration = 11;        // AO
+    CurveSetting characteristic_curve = 12;        // AO
+    String16Setting unit = 13;                     // AO / DI / CNT / AV
+    FloatSetting counter_scale = 14;               // DI / CNT
+
+    // change of value (COV)
+    FloatSetting cov_increment = 15;     // CNT
+    Uint32Setting min_send_time_ms = 16; // DI / CNT
+    // 17 is retired (max_send_time_ms); do not reuse it.
+
+    // limits
+    FloatSetting minimum = 18;           // AO / AV
+    FloatSetting maximum = 19;           // AO / AV
+    FloatSetting lower_fault_level = 20; // AO / AV
+    FloatSetting upper_fault_level = 21; // AO / AV
+
+    BooleanSetting debounced = 22;       // DI / CNT
+
+    String16Setting false_text = 23;     // DO / DI / CNT / DV
+    String16Setting true_text = 24;      // DO / DI / CNT / DV
+
+    BooleanSetting configured = 25;
+    BooleanSetting local_setup_enabled = 26;
+    TestStatus test_status = 27;         // AO / DO / DI / CNT
+
+    // 28 is reserved for period_ms (PWM), not writable yet.
+}
+
+// read and write config response
+// response to GET coap://<ip>:<port>/doi/<channel>/cfg
+// response to PATCH coap://<ip>:<port>/doi/<channel>/cfg
+// response to GET coap://<ip>:<port>/uoi/<channel>/cfg
+// response to PATCH coap://<ip>:<port>/uoi/<channel>/cfg
+// response to GET coap://<ip>:<port>/uv/<channel>/cfg
+// response to PATCH coap://<ip>:<port>/uv/<channel>/cfg
+message UoiCfgResp{
+    // general
+    bool enabled = 1;                           // default: false
+    UoiType type = 2;                           // default: UOI_TYPE_DI on doi and uoi channels, UOI_TYPE_DO on uv points
+    string name = 3 [(nanopb).max_length = 64]; // default: <empty>
+    bool override_enabled = 4;                  // default: true
+    bool override_cancelable = 5;               // default: false
+
+    // default value
+    bool digital_default_val = 6;          // DO / DV                  | default: false
+    float analog_default_val = 7;          // AO [0.0..10.0 V] / AV    | default: 0.0
+    bool use_default_val_on_start = 8;     // AO / DO / AV / DV        | default: true
+    bool use_default_val_on_failure = 9;   // AO / DO / AV / DV        | default: true
+
+    // signal
+    bool inverted = 10;                          // DO / DI / CNT      | default: false
+    Line two_point_calibration = 11;             // AO                 | default: {NAN->NAN, NAN->NAN}
+    Curve characteristic_curve = 12;             // AO                 | default: {name: <empty>, vals: all NAN}
+    string unit = 13 [(nanopb).max_length = 16]; // AO / DI / CNT / AV | default: <empty>
+    float counter_scale = 14;                    // DI / CNT           | default: 1.0
+
+    // change of value (COV)
+    float cov_increment = 15;     // CNT           | default: 0.0 (relates to analog_val)
+    uint32 min_send_time_ms = 16; // DI / CNT      | default: type-dependent (DI:100, CNT:1000) | range: [DI:50..60000, CNT:200..60000] ms
+    // 17 is retired (max_send_time_ms); do not reuse it.
+
+    // limits
+    float minimum = 18;           // AO / AV | default: NAN
+    float maximum = 19;           // AO / AV | default: NAN
+    float lower_fault_level = 20; // AO / AV | default: NAN
+    float upper_fault_level = 21; // AO / AV | default: NAN
+
+    bool debounced = 22;          // DI / CNT      | default: false
+
+    string false_text = 23 [(nanopb).max_length = 16]; // DO / DI / CNT / DV | default: <empty>
+    string true_text = 24 [(nanopb).max_length = 16];  // DO / DI / CNT / DV | default: <empty>
+
+    bool configured = 25;          // default: false
+    bool local_setup_enabled = 26; // default: true
+    TestStatus test_status = 27;   // AO / DO / DI / CNT | default: TEST_OPEN
+
+    uint32 period_ms = 28;         // PWM | default: 900000 | range: [400..86400000] ms
+}
+
+// UOI request
+// PATCH coap://<ip>:<port>/doi/<channel>
+// PATCH coap://<ip>:<port>/uoi/<channel>
+// PATCH coap://<ip>:<port>/uv/<channel>
+message UoiReq{
+    // set value
+    BooleanSetting digital_set_val = 1; // DO / DV
+    FloatSetting analog_set_val = 2;    // AO / AV
+
+    // init value
+    Uint64Setting counter_init_val = 3; // DO / DI / CNT / DV
+    Uint32Setting init_on_time_s = 4;   // DO / DI / DV
+
+    // override
+    OverrideAction override_action = 5;
+    uint32 override_duration_ms = 6;         // 0xFFFFFFFF = permanent override
+    BooleanSetting digital_override_val = 7; // DO / DI / DV
+    FloatSetting analog_override_val = 8;    // AO / CNT / AV
+    // 9 is retired (counter_override_val); do not reuse it.
+
+    // error code to report, virtual points (AV / DV) only
+    IoErrorCodeSetting error_code = 10; // AV / DV
+}
+
+// response to PATCH coap://<ip>:<port>/doi/<channel>
+// response to GET coap://<ip>:<port>/doi/<channel>
+// response to PATCH coap://<ip>:<port>/uoi/<channel>
+// response to GET coap://<ip>:<port>/uoi/<channel>
+// response to PATCH coap://<ip>:<port>/uv/<channel>
+// response to GET coap://<ip>:<port>/uv/<channel>
+message UoiResp{
+    // general
+    UoiType type = 1;
+    PointStatus status = 2;
+    IoErrorCode error_code = 3;
+    uint32 override_remaining_ms = 4;
+
+    // actual value
+    bool digital_val = 5;    // DO / DI / CNT
+    float analog_val = 6;    // AO / CNT (counter_val * counter_scale) / AV
+    uint64 counter_val = 7;  // DO / DI / CNT (if overridden: analog_val / counter_scale)
+    uint32 on_time_s = 8;    // DO / DI
+
+    // set value
+    bool digital_set_val = 9;  // DO
+    float analog_set_val = 10; // AO / AV
+
+    // actual value
+    float actuator_val = 11;   // AO [0.0..10.0 V]
+
+    TestStatus test_status = 12; // AO / DO / DI / CNT
+}
