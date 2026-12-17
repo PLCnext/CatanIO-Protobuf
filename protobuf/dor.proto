@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+import "shared.proto";
+import "nanopb.proto";
+
+/* relay outputs *************************************************************/
+// Channel type in the comments: DO digital output (relay).
+
+// write config request
+// PATCH coap://<ip>:<port>/dor/<channel>/cfg
+message DorCfgReq {
+    // general
+    BooleanSetting enabled = 1;
+    String64Setting name = 2;
+    BooleanSetting override_enabled = 3;
+    BooleanSetting override_cancelable = 4;
+
+    // signal
+    BooleanSetting inverted = 5;                   // DO
+    BooleanSetting use_default_val_on_start = 6;   // DO
+    BooleanSetting use_default_val_on_failure = 7; // DO
+    BooleanSetting digital_default_val = 8;        // DO
+
+    String16Setting false_text = 9;                // DO
+    String16Setting true_text = 10;                // DO
+
+    BooleanSetting configured = 11;
+    BooleanSetting local_setup_enabled = 12;
+    TestStatus test_status = 13;
+}
+
+// read and write config response
+// response to GET coap://<ip>:<port>/dor/<channel>/cfg
+// response to PATCH coap://<ip>:<port>/dor/<channel>/cfg
+message DorCfgResp {
+    // general
+    bool enabled = 1;                           // default: false
+    string name = 2 [(nanopb).max_length = 64]; // default: <empty>
+    bool override_enabled = 3;                  // default: true
+    bool override_cancelable = 4;               // default: false
+
+    // signal
+    bool inverted = 5;                          // DO | default: false
+    bool use_default_val_on_start = 6;          // DO | default: true
+    bool use_default_val_on_failure = 7;        // DO | default: true
+    bool digital_default_val = 8;               // DO | default: false
+
+    string false_text = 9 [(nanopb).max_length = 16];  // DO | default: <empty>
+    string true_text = 10 [(nanopb).max_length = 16];  // DO | default: <empty>
+
+    bool configured = 11;                       // default: false
+    bool local_setup_enabled = 12;              // default: true
+    TestStatus test_status = 13;                // default: TEST_OPEN
+}
+
+// relay request
+// PATCH coap://<ip>:<port>/dor/<channel>
+message DorReq {
+    // write value
+    BooleanSetting digital_set_val = 1;      // DO
+
+    // init value
+    Uint64Setting counter_init_val = 5;      // DO
+    Uint32Setting init_on_time_s = 6;        // DO
+
+    // override
+    OverrideAction override_action = 2;
+    uint32 override_duration_ms = 4;         // 0xFFFFFFFF = permanent override
+    BooleanSetting digital_override_val = 3; // DO
+}
+
+// response to PATCH coap://<ip>:<port>/dor/<channel>
+// response to GET coap://<ip>:<port>/dor/<channel>
+message DorResp {
+    // general
+    PointStatus status = 1;
+    IoErrorCode error_code = 2;
+    uint32 override_remaining_ms = 3;
+
+    // actual value
+    bool digital_val = 4;      // DO
+    uint64 counter_val = 5;    // DO
+    uint32 on_time_s = 6;      // DO
+
+    // set value
+    bool digital_set_val = 7;  // DO
+
+    TestStatus test_status = 8;
+}

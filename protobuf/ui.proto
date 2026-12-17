@@ -1,0 +1,139 @@
+syntax = "proto3";
+
+import "shared.proto";
+import "nanopb.proto";
+
+/* universal inputs **********************************************************/
+// Channel types in the comments: AI analog input, DI digital input, CNT counter.
+
+enum UiType {
+    UI_TYPE_DONT_CHANGE = 0;
+    UI_TYPE_DEFAULT = 1;                    // same as UI_TYPE_AI_VOLTAGE
+    UI_TYPE_AI_VOLTAGE = 2;                 // AI | range: [0.0..10.0] V
+    UI_TYPE_AI_CURRENT_0_20 = 3;            // AI | range: [0.0..20.0] mA
+    UI_TYPE_AI_RESISTOR_10K = 4;            // AI | range: [0..10000] Ohm
+    UI_TYPE_AI_RESISTOR_180K = 5;           // AI | range: [0..180000] Ohm
+    UI_TYPE_AI_TEMPERATURE_PT1000_DIN = 6;  // AI | range: [-200..850] °C
+    UI_TYPE_AI_TEMPERATURE_PT1000_SAMA = 7; // AI | range: [-200..850] °C
+    UI_TYPE_AI_TEMPERATURE_NI1000_DIN = 8;  // AI | range: [-60..251] °C
+    UI_TYPE_AI_TEMPERATURE_NI1000_SAMA = 9; // AI | range: [-60..251] °C
+    UI_TYPE_AI_TEMPERATURE_NI1000_LG = 10;  // AI | range: [-60..251] °C
+    UI_TYPE_DI = 11;                        // DI
+    UI_TYPE_COUNTER = 12;                   // CNT
+    UI_TYPE_AI_TEMPERATURE_NTC_10K = 13;    // AI | range: [-31..151] °C
+    UI_TYPE_AI_TEMPERATURE_NTC_10K_PRE = 14;// AI | range: [-31..151] °C
+    UI_TYPE_AI_TEMPERATURE_NTC_20K = 15;    // AI | range: [-31..151] °C
+    UI_TYPE_AI_CURRENT_4_20 = 16;           // AI | range: [4.0..20.0] mA
+}
+
+// write config request
+// PATCH coap://<ip>:<port>/ui/<channel>/cfg
+message UiCfgReq {
+    // general
+    BooleanSetting enabled = 1;
+    UiType type = 2;
+    String64Setting name = 3;
+    BooleanSetting override_enabled = 4;
+    BooleanSetting override_cancelable = 5;
+
+    // signal
+    BooleanSetting inverted = 6;             // DI / CNT
+    BooleanSetting open_contact = 7;         // DI / CNT
+    LineSetting two_point_calibration = 8;   // AI
+    CurveSetting characteristic_curve = 9;   // AI
+    String16Setting unit = 10;               // AI / DI / CNT
+    FloatSetting counter_scale = 11;         // DI / CNT
+
+    // change of value (COV)
+    FloatSetting cov_increment = 12;     // AI / CNT
+    Uint32Setting min_send_time_ms = 13; // AI / DI / CNT
+    // 14 is retired (max_send_time_ms); do not reuse it.
+
+    // limits
+    FloatSetting minimum = 15;           // AI
+    FloatSetting maximum = 16;           // AI
+    FloatSetting lower_fault_level = 17; // AI
+    FloatSetting upper_fault_level = 18; // AI
+
+    // 19 is retired (debounced); do not reuse it.
+    String16Setting false_text = 20;     // DI / CNT
+    String16Setting true_text = 21;      // DI / CNT
+
+    BooleanSetting configured = 22;
+    BooleanSetting local_setup_enabled = 23;
+    TestStatus test_status = 24;
+}
+
+// read and write config response
+// response to GET coap://<ip>:<port>/ui/<channel>/cfg
+// response to PATCH coap://<ip>:<port>/ui/<channel>/cfg
+message UiCfgResp {
+    // general
+    bool enabled = 1;                           // default: false
+    UiType type = 2;                            // default: UI_TYPE_AI_VOLTAGE
+    string name = 3 [(nanopb).max_length = 64]; // default: <empty>
+    bool override_enabled = 4;                  // default: true
+    bool override_cancelable = 5;               // default: false
+
+    // signal
+    bool inverted = 6;                           // DI / CNT      | default: false
+    bool open_contact = 7;                       // DI / CNT      | default: true
+    Line two_point_calibration = 8;              // AI            | default: {NAN->NAN, NAN->NAN}
+    Curve characteristic_curve = 9;              // AI            | default: {name: <empty>, vals: all NAN}
+    string unit = 10 [(nanopb).max_length = 16]; // AI / DI / CNT | default: type-dependent (V/mA/Ohm/°C/<empty>)
+    float counter_scale = 11;                    // DI / CNT      | default: 1.0
+
+    // change of value (COV)
+    float cov_increment = 12;     // AI / CNT       | default: type-dependent (V:0.001, mA:0.01, Ohm10k:0.1, Ohm180k:2.0, °C:0.1, DI:0.0)
+    uint32 min_send_time_ms = 13; // AI / DI / CNT  | default: type-dependent (AI:1000, CNT:1000, DI:100) | range: [AI:200..60000, DI:50..60000, CNT:200..60000] ms
+    // 14 is retired (max_send_time_ms); do not reuse it.
+
+    // limits
+    float minimum = 15;           // AI | default: NAN
+    float maximum = 16;           // AI | default: NAN
+    float lower_fault_level = 17; // AI | default: NAN
+    float upper_fault_level = 18; // AI | default: NAN
+
+    // 19 is retired (debounced); do not reuse it.
+
+    string false_text = 20 [(nanopb).max_length = 16]; // DI / CNT | default: <empty>
+    string true_text = 21 [(nanopb).max_length = 16];  // DI / CNT | default: <empty>
+
+    bool configured = 22;          // default: false
+    bool local_setup_enabled = 23; // default: true
+    TestStatus test_status = 24;   // default: TEST_OPEN
+}
+
+// UI request
+// PATCH coap://<ip>:<port>/ui/<channel>
+message UiReq {
+    // init value
+    Uint64Setting counter_init_val = 1; // DI / CNT
+    Uint32Setting init_on_time_s = 2;   // DI
+
+    // override
+    OverrideAction override_action = 3;
+    uint32 override_duration_ms = 4;         // 0xFFFFFFFF = permanent override
+    BooleanSetting digital_override_val = 5; // DI
+    FloatSetting analog_override_val = 6;    // AI / CNT
+    // 7 is retired (counter_override_val); do not reuse it.
+}
+
+// response to PATCH coap://<ip>:<port>/ui/<channel>
+// response to GET coap://<ip>:<port>/ui/<channel>
+message UiResp {
+    // general
+    UiType type = 1;
+    PointStatus status = 2;
+    IoErrorCode error_code = 3;
+    uint32 override_remaining_ms = 4;
+
+    // actual value
+    bool digital_val = 5;   // DI / CNT
+    float analog_val = 6;   // AI / CNT (counter_val * counter_scale)
+    uint64 counter_val = 7; // DI / CNT (if overridden: analog_val / counter_scale)
+    uint32 on_time_s = 8;   // DI
+    float sensor_val = 9;   // AI
+
+    TestStatus test_status = 10;
+}
